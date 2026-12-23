@@ -1,0 +1,36 @@
+Você vai produzir e renderizar um vídeo vertical (9:16, 1080x1920, 30fps) completo no estilo 2D-em-cenário-3D aqui no Google AI Studio, usando o **HyperFrames diretamente pelo GitHub** (`https://github.com/heygen-com/hyperframes`) e o meu repositório conectado.
+
+1. HYPERFRAMES VIA GITHUB (OBRIGATÓRIO)
+- Use o repositório oficial do **HyperFrames no GitHub** (`https://github.com/heygen-com/hyperframes`) conectado neste ambiente.
+- **NÃO use `npx hyperframes@0.10.10` nem versões antigas instaladas localmente.**
+- Antes de programar ou renderizar, consulte o CLI e o contrato atual direto no repositório do HyperFrames no GitHub.
+
+2. LEITURA OBRIGATÓRIA NO MEU REPOSITÓRIO
+- `why-story-shorts-hyperframes/SKILL.md`
+- `why-story-shorts-hyperframes/WORLD_QUALITY_SPEC.md`
+- `why-story-shorts-hyperframes/FAST_RENDER_GUIDE.md`
+- Referências visuais em `why-story-shorts-hyperframes/references/` (`ref_01.png` a `ref_07.png`)
+- Templates em `why-story-shorts-hyperframes/templates/src/` (copie para o novo projeto e estenda)
+- Pipeline em `example_project/render_pipeline.mjs` e `example_project/sfx_events.json`
+
+3. ARQUIVOS DO MEU VÍDEO
+- Áudio da narração (já enviado no GitHub): `audio_narracao/[NOME_DO_ARQUIVO.mp3]`
+- Música de fundo: `music/music_SaveInta.mp4` (volume baixo / ducking sob a voz)
+- Efeitos sonoros: use apenas arquivos existentes na pasta `sfx/`
+- Texto exato da narração:
+"""
+[COLE AQUI O ROTEIRO EXATO DA SUA NARRAÇÃO]
+"""
+
+4. REGRAS ANTI-ERRO
+- Anti-moonwalk (REGRA DUPLA): (1) derive `state.dir` (+1 direita, -1 esquerda) SEMPRE via `computeWalkDir(vx, vz, camera)` (`dot((vx, vz), camRight)`); (2) no ciclo de caminhada, o pé levantado no ar (`cos(phase) > 0`) DEVE avançar em `+moveDir` (`+moveDir * Math.sin(phase) * stride`) e o pé no chão (`cos(phase) <= 0`) empurrar para `-moveDir` — NUNCA inverta o sinal do `sin` (isso causa moonwalk).
+- Sem patinação: use `'walk'` / `'run'` apenas quando `Math.hypot(vx, vz) > 0.05`; ao parar, mude imediatamente para `'idle'`.
+- Grounding e enquadramento: pés em `getGroundY(x, z)`, sombra em `groundY + 0.015`, personagens inteiros dentro do 9:16.
+- Sincronia: duração total idêntica ao áudio (`ffprobe`); boca animada apenas durante falas.
+- Three.js sem erro 404: use importmap ESM válido (`https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js` ou módulo verificado).
+
+5. HARDWARE (10 CORES) E ENTREGA NO GITHUB
+- **VOCÊ TEM 10 CORES DE CPU NO GOOGLE AI STUDIO — NUNCA use `--workers 1`!** Use **`--workers 6` a `--workers 8`**.
+- Crie uma pasta nova (ex: `projeto_[NOME_DO_VIDEO]/`) com **quantos cenários o roteiro exigir**, sem alterar `example_project/`.
+- Mantenha a cena leve para SwiftShader (Active-Set Culling, sem `EffectComposer`, `PCFShadowMap 512x512`, `addInkEdges` só nos elementos principais).
+- **NÃO pare por tempo ou probe de 2s.** Renderize o vídeo inteiro em chunks retomáveis de 10–15s (`render_pipeline.mjs`), faça o concat + mix de áudio (VO + BGM + SFX) no FFmpeg, dê commit/push do projeto e do `.mp4` final no meu GitHub e informe o caminho exato.

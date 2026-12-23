@@ -1,0 +1,14 @@
+O vídeo gerado apresentou erro(s) na animação. Corrija APENAS os pontos listados abaixo, mantendo intacto tudo o que já está bom:
+
+Pasta do projeto: `projeto_[NOME_DO_VIDEO]/`
+
+Erro(s) encontrado(s):
+- [EXEMPLO: Aos 0:12 o personagem anda ao contrário (moonwalk)]
+- [EXEMPLO: Aos 0:24 os pés afundam no chão / personagem atravessa a mesa]
+- [EXEMPLO: O áudio cortou antes do final]
+
+REGRAS DE CORREÇÃO (GOOGLE AI STUDIO + HYPERFRAMES VIA GITHUB):
+1. Continue usando o **HyperFrames via GitHub** (`heygen-com/hyperframes`) — nunca `npx hyperframes@0.10.10`.
+2. Direção de caminhada: audite `dot((vx, vz), camRight)` para `state.dir` em `drawCharacterRig()`.
+3. Paradas e solo: confirme `action = 'idle'` quando `speed === 0` e `getGroundY(x, z)` correto.
+4. Paralelismo e entrega: use **`--workers 6` a `--workers 8`** (10 cores disponíveis, nunca `--workers 1`). Apague apenas os chunks afetados em `out/chunks/`, re-renderize só esses chunks com `render_pipeline.mjs`, remuxe o MP4 final com FFmpeg e faça commit/push no meu GitHub.
