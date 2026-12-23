@@ -1,0 +1,10 @@
+PASTA PARA ÁUDIO DE NARRAÇÃO
+============================
+
+Coloque aqui o arquivo de áudio da sua narração nos formatos suportados:
+- MP3 (.mp3)
+- WAV (.wav)
+- M4A (.m4a)
+- OGG (.ogg)
+
+Exemplo: audio_narracao/meu_video.mp3
