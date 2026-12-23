@@ -1,0 +1,10 @@
+{
+  "name": "why-story-short-ai-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "hyperframes check --json",
+    "render": "node render_pipeline.mjs",
+    "render:audio": "node render_pipeline.mjs --audio-only"
+  }
+}

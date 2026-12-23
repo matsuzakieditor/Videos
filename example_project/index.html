@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="pt-BR" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>Why Story Shorts 3D-2D — O Último Dia</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+    <style>
+      @font-face {
+        font-family: "StoryCaptionBold";
+        src: url("assets/fonts/caption_bold.ttf") format("truetype");
+        font-weight: 800;
+        font-style: normal;
+        font-display: block;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #9bd7f5;
+      }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+      #gl, #hud {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        display: block;
+      }
+      #hud { pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="86.99"
+      data-width="1080"
+      data-height="1920"
+    >
+      <canvas id="gl" width="1080" height="1920"></canvas>
+      <canvas id="hud" width="1080" height="1920"></canvas>
+      <audio
+        id="voiceover"
+        src="assets/voiceover.mp3"
+        data-start="0"
+        data-duration="86.99"
+      ></audio>
+    </div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { createBillboardCharacter } from './assets/char_rig_2d.js';
+      import { buildAllWorlds, getGroundY } from './assets/worlds_3d.js';
+      import { buildCaptionCues, renderLevelLockedCaptions } from './assets/caption_renderer.js';
+
+      const DURATION = 86.99;
+      const WIDTH = 1080;
+      const HEIGHT = 1920;
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+      const easeInOutCubic = (t) => {
+        const u = clamp(t, 0, 1);
+        return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      };
+
+      const glCanvas = document.getElementById('gl');
+      const hudCanvas = document.getElementById('hud');
+      const hudCtx = hudCanvas.getContext('2d');
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas: glCanvas,
+        antialias: true,
+        preserveDrawingBuffer: true,
+        powerPreference: 'high-performance',
+      });
+      renderer.setPixelRatio(1);
+      renderer.setSize(WIDTH, HEIGHT, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x9bd7f5);
+      scene.fog = new THREE.FogExp2(0xd8eef8, 0.0085);
+
+      const camera = new THREE.PerspectiveCamera(46, WIDTH / HEIGHT, 0.1, 220);
+
+      // Single-pass cinematic lighting with tight 1024x1024 shadow map (4x faster!)
+      const hemi = new THREE.HemisphereLight(0xd9f2ff, 0xf2d1a0, 0.92);
+      scene.add(hemi);
+
+      const sunLight = new THREE.DirectionalLight(0xfff6dc, 1.32);
+      sunLight.position.set(10, 16, 10);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.camera.near = 1;
+      sunLight.shadow.camera.far = 45;
+      sunLight.shadow.camera.left = -12;
+      sunLight.shadow.camera.right = 12;
+      sunLight.shadow.camera.top = 12;
+      sunLight.shadow.camera.bottom = -12;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const worlds = buildAllWorlds(scene);
+
+      // --- Metric-Scale Articulated 2D Billboard Characters (1.0 unit = 1.0 meter) ---
+      const chars = {
+        cidadao: createBillboardCharacter(scene, {
+          heightM: 1.70,
+          shirt: '#5BA37A',
+          pattern: 'stripes',
+          hair: '#4A3222',
+          belt: '#3C2A21',
+          seed: 1.1,
+        }),
+        vizinho1: createBillboardCharacter(scene, {
+          heightM: 1.68,
+          shirt: '#E8A849',
+          hair: '#3B2820',
+          belt: '#2E221D',
+          seed: 2.3,
+        }),
+        vizinho2: createBillboardCharacter(scene, {
+          heightM: 1.66,
+          shirt: '#7E8EC4',
+          hair: '#5A3A28',
+          belt: '#382B24',
+          seed: 3.7,
+        }),
+        filho: createBillboardCharacter(scene, {
+          heightM: 1.60,
+          shirt: '#3C78A8',
+          hair: '#3E271C',
+          belt: '#2E221D',
+          seed: 4.5,
+        }),
+        pai: createBillboardCharacter(scene, {
+          heightM: 1.75,
+          shirt: '#C45343',
+          pattern: 'plaid',
+          hair: '#3B2B22',
+          mustache: true,
+          belt: '#3A261B',
+          seed: 5.9,
+        }),
+        pacoca: createBillboardCharacter(scene, {
+          heightM: 0.72,
+          isDog: true,
+          seed: 6.4,
+        }),
+        menino: createBillboardCharacter(scene, {
+          heightM: 1.22,
+          shirt: '#F0C445',
+          hair: '#4D3220',
+          hat: 'cap',
+          belt: '#3A2A20',
+          seed: 7.2,
+        }),
+      };
+
+      // --- 43 Dynamic Rapid Shots (2-cut city hook + locked street tracking!) ---
+      const SHOTS = [
+        // ACT 1: 2-CUT CITY HOOK (0.0 - 2.65s) & STREET RULE (2.65 - 14.2s)
+        { start: 0.00, end: 1.32, set: 'set_cityAerial', camStart: [22, 26, 34], camEnd: [13, 19, 24], lookStart: [0, 7, -6], lookEnd: [0, 8, -8], fov: 48 },
+        { start: 1.32, end: 2.65, set: 'set_cityAerial', camStart: [-11, 13.5, 14], camEnd: [-3.5, 9.2, 5.5], lookStart: [0, 12.5, -10], lookEnd: [0, 10.5, -10], fov: 46 },
+        { start: 2.65, end: 4.35, set: 'set_street', trackCitizen: true, camStart: [0, 1.38, 3.3], camEnd: [0, 1.28, 2.85], lookStart: [0, 0.88, -0.55], lookEnd: [0, 0.78, -0.55], fov: 46 },
+        { start: 4.35, end: 5.45, set: 'set_street', camStart: [2.25, 1.48, 2.55], camEnd: [1.85, 1.45, 2.15], lookStart: [2.25, 1.18, -0.75], lookEnd: [2.25, 1.18, -0.75], fov: 44 },
+        { start: 5.45, end: 6.70, set: 'set_street', trackCitizen: true, camStart: [0.35, 1.44, 2.45], camEnd: [0.15, 1.42, 2.10], lookStart: [0, 1.15, -0.55], lookEnd: [0, 1.15, -0.55], fov: 43 },
+        { start: 6.70, end: 8.80, set: 'set_street', camStart: [-0.2, 1.58, 4.3], camEnd: [0.9, 1.50, 3.8], lookStart: [0.7, 1.05, -0.6], lookEnd: [1.1, 1.08, -0.6], fov: 48 },
+        { start: 8.80, end: 10.80, set: 'set_street', camStart: [2.45, 1.48, 2.25], camEnd: [2.05, 1.46, 1.95], lookStart: [2.25, 1.20, -0.75], lookEnd: [2.25, 1.20, -0.75], fov: 42 },
+        { start: 10.80, end: 14.20, set: 'set_street', camStart: [0.8, 1.55, 3.5], camEnd: [1.8, 1.48, 3.0], lookStart: [1.5, 1.12, -0.6], lookEnd: [1.8, 1.15, -0.6], fov: 45 },
+
+        // ACT 2: BREAKFAST MORNING — DAD IN THE SUNBEAM WITHOUT SHADOW (14.2 - 35.0s)
+        { start: 14.20, end: 16.80, set: 'set_kitchen', camStart: [-3.2, 1.55, 3.2], camEnd: [-1.8, 1.45, 2.8], lookStart: [-2.6, 1.05, -0.8], lookEnd: [-1.6, 1.05, -0.6], fov: 46 },
+        { start: 16.80, end: 18.80, set: 'set_kitchen', camStart: [-0.4, 1.52, 3.4], camEnd: [0.5, 1.46, 2.8], lookStart: [0.8, 1.12, -0.8], lookEnd: [0.8, 1.02, -0.8], fov: 45 },
+        { start: 18.80, end: 21.00, set: 'set_kitchen', camStart: [1.6, 1.22, 2.4], camEnd: [0.9, 0.92, 1.9], lookStart: [0.8, 0.45, -0.8], lookEnd: [0.8, 0.25, -0.8], fov: 44 },
+        { start: 21.00, end: 24.10, set: 'set_kitchen', camStart: [0.0, 0.95, 2.1], camEnd: [0.3, 0.85, 1.75], lookStart: [0.1, 0.42, -0.3], lookEnd: [0.2, 0.38, -0.4], fov: 44 },
+        { start: 24.10, end: 25.55, set: 'set_kitchen', camStart: [1.2, 1.48, 2.2], camEnd: [0.8, 1.48, 1.9], lookStart: [0.8, 1.32, -0.8], lookEnd: [0.8, 1.32, -0.8], fov: 42 },
+        { start: 25.55, end: 27.20, set: 'set_kitchen', camStart: [-1.4, 1.45, 2.1], camEnd: [-1.1, 1.45, 1.85], lookStart: [-1.2, 1.26, -0.4], lookEnd: [-1.2, 1.26, -0.4], fov: 42 },
+        { start: 27.20, end: 29.25, set: 'set_kitchen', camStart: [-1.6, 1.48, 2.6], camEnd: [-0.8, 1.45, 2.3], lookStart: [-0.8, 1.15, -0.5], lookEnd: [-0.4, 1.15, -0.6], fov: 45 },
+        { start: 29.25, end: 31.50, set: 'set_kitchen', camStart: [-1.2, 1.44, 2.0], camEnd: [-0.9, 1.42, 1.75], lookStart: [-0.8, 1.25, -0.5], lookEnd: [-0.8, 1.25, -0.5], fov: 42 },
+        { start: 31.50, end: 33.40, set: 'set_kitchen', camStart: [0.4, 1.52, 2.2], camEnd: [0.7, 1.50, 1.85], lookStart: [0.8, 1.32, -0.8], lookEnd: [0.8, 1.32, -0.8], fov: 41 },
+        { start: 33.40, end: 35.00, set: 'set_kitchen', camStart: [-0.4, 1.48, 3.1], camEnd: [0.0, 1.44, 2.6], lookStart: [0.0, 1.15, -0.6], lookEnd: [0.0, 1.15, -0.6], fov: 46 },
+
+        // ACT 3: DRIVING THE PICKUP TRUCK TO THE RESERVOIR (35.0 - 39.5s)
+        { start: 35.00, end: 37.70, set: 'set_road', camStart: [2.8, 1.95, 5.2], camEnd: [1.6, 1.75, 4.4], lookStart: [0.2, 1.25, 0.2], lookEnd: [0.3, 1.25, 0.2], fov: 46 },
+        { start: 37.70, end: 39.50, set: 'set_road', camStart: [-1.8, 1.85, 3.8], camEnd: [-0.6, 1.75, 3.4], lookStart: [0.3, 1.35, 0.2], lookEnd: [0.3, 1.35, 0.2], fov: 43 },
+
+        // ACT 4: FISHING ALL DAY & LONG HUGS AT THE PIER (39.5 - 52.0s)
+        { start: 39.50, end: 41.20, set: 'set_pier', camStart: [-2.8, 2.25, 4.8], camEnd: [-1.8, 2.05, 3.9], lookStart: [0.0, 1.45, -1.8], lookEnd: [0.0, 1.45, -1.8], fov: 47 },
+        { start: 41.20, end: 43.65, set: 'set_pier', camStart: [2.2, 2.05, 2.2], camEnd: [1.7, 1.98, 1.6], lookStart: [0.1, 1.55, -1.8], lookEnd: [0.2, 1.58, -1.8], fov: 43 },
+        { start: 43.65, end: 46.85, set: 'set_pier', camStart: [-1.2, 2.15, 2.4], camEnd: [-0.4, 2.05, 1.85], lookStart: [0.0, 1.65, -1.8], lookEnd: [0.0, 1.68, -1.8], fov: 42 },
+        { start: 46.85, end: 49.20, set: 'set_pier', camStart: [1.3, 2.15, 1.9], camEnd: [0.8, 2.12, 1.55], lookStart: [0.2, 1.78, -1.8], lookEnd: [0.2, 1.78, -1.8], fov: 41 },
+        { start: 49.20, end: 52.00, set: 'set_pier', camStart: [-1.5, 2.10, 2.3], camEnd: [-0.9, 2.08, 1.9], lookStart: [-0.2, 1.72, -1.8], lookEnd: [0.0, 1.74, -1.8], fov: 42 },
+
+        // ACT 5: CRYING IN THE BAIT SHOP BATHROOM & DAD'S RED EYES (52.0 - 58.3s)
+        { start: 52.00, end: 55.40, set: 'set_baitshop', camStart: [-1.6, 1.45, 1.85], camEnd: [-1.6, 1.42, 1.42], lookStart: [-1.6, 1.24, -1.0], lookEnd: [-1.6, 1.28, -1.0], fov: 43 },
+        { start: 55.40, end: 58.30, set: 'set_baitshop', camStart: [2.2, 1.48, 2.6], camEnd: [1.9, 1.48, 1.95], lookStart: [1.8, 1.32, -0.6], lookEnd: [2.0, 1.34, -0.6], fov: 42 },
+
+        // ACT 6: SUNSET AT THE PIER, KEYS & THE BOY'S TWIST REVEAL (58.3 - 78.2s)
+        { start: 58.30, end: 59.85, set: 'set_pier', camStart: [0.0, 2.6, 6.2], camEnd: [0.0, 2.2, 4.4], lookStart: [0.0, 2.2, -12.0], lookEnd: [0.0, 1.8, -12.0], fov: 48 },
+        { start: 59.85, end: 62.45, set: 'set_pier', camStart: [-1.8, 2.05, 2.4], camEnd: [-1.2, 2.00, 1.8], lookStart: [-0.2, 1.55, -1.6], lookEnd: [-0.1, 1.55, -1.6], fov: 43 },
+        { start: 62.45, end: 65.65, set: 'set_pier', camStart: [1.6, 2.08, 2.2], camEnd: [0.9, 2.06, 1.7], lookStart: [0.1, 1.62, -1.6], lookEnd: [0.1, 1.66, -1.6], fov: 42 },
+        { start: 65.65, end: 67.90, set: 'set_pier', camStart: [-2.4, 2.05, 3.6], camEnd: [-1.6, 1.95, 2.8], lookStart: [-0.6, 1.42, -1.0], lookEnd: [-0.2, 1.42, -1.0], fov: 46 },
+        { start: 67.90, end: 69.85, set: 'set_pier', camStart: [-1.4, 1.72, 1.8], camEnd: [-1.0, 1.65, 1.4], lookStart: [-0.8, 1.32, -0.5], lookEnd: [-0.6, 1.30, -0.5], fov: 42 },
+        { start: 69.85, end: 71.55, set: 'set_pier', camStart: [1.5, 1.75, 2.5], camEnd: [0.8, 1.38, 1.9], lookStart: [0.1, 0.95, -1.6], lookEnd: [0.1, 0.78, -1.6], fov: 45 },
+        { start: 71.55, end: 74.00, set: 'set_pier', camStart: [-1.5, 2.08, 2.0], camEnd: [-1.1, 2.06, 1.65], lookStart: [-0.5, 1.65, -1.6], lookEnd: [-0.5, 1.65, -1.6], fov: 41 },
+        { start: 74.00, end: 75.75, set: 'set_pier', camStart: [1.5, 2.12, 2.0], camEnd: [1.1, 2.10, 1.65], lookStart: [0.5, 1.72, -1.6], lookEnd: [0.5, 1.72, -1.6], fov: 41 },
+        { start: 75.75, end: 78.20, set: 'set_pier', camStart: [0.0, 2.15, 3.2], camEnd: [0.0, 2.05, 2.4], lookStart: [0.0, 1.62, -1.6], lookEnd: [0.0, 1.65, -1.6], fov: 44 },
+
+        // ACT 7: NIGHT ON THE PIER -> GOLDEN SUNRISE WALK INTO THE LIGHT (78.2 - 86.99s)
+        { start: 78.20, end: 80.35, set: 'set_pier', camStart: [-2.2, 2.25, 4.4], camEnd: [-1.2, 2.05, 3.6], lookStart: [0.0, 1.45, -2.0], lookEnd: [0.0, 1.45, -2.0], fov: 47 },
+        { start: 80.35, end: 83.20, set: 'set_pier', camStart: [0.0, 1.95, 2.2], camEnd: [0.0, 2.05, 3.2], lookStart: [0.0, 1.65, -6.0], lookEnd: [0.0, 1.85, -8.0], fov: 46 },
+        { start: 83.20, end: 87.05, set: 'set_pier', camStart: [0.0, 2.15, 3.6], camEnd: [0.0, 2.35, 1.4], lookStart: [0.0, 1.75, -5.0], lookEnd: [0.0, 1.85, -12.0], fov: 48 },
+      ];
+
+      // Pre-allocated vectors (ZERO GC inside renderFrame!)
+      const _camPos = new THREE.Vector3();
+      const _lookAt = new THREE.Vector3();
+
+      const [transcriptData] = await Promise.all([
+        fetch('assets/transcript.json').then((r) => r.json()),
+        document.fonts.ready,
+      ]);
+
+      // Exact user request: 1 word at a time, dynamic, positioned right below center!
+      const captionCues = buildCaptionCues(transcriptData.words, 1, 24);
+
+      function hideAllChars() {
+        for (const c of Object.values(chars)) c.setVisible(false);
+      }
+
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+        const shot = SHOTS.find((s) => t >= s.start && t < s.end) || SHOTS[SHOTS.length - 1];
+        const dur = Math.max(0.001, shot.end - shot.start);
+        const u = easeInOutCubic((t - shot.start) / dur);
+
+        // 1. Active-Set Culling (0 draw calls for inactive worlds!)
+        worlds.setActive(shot.set);
+        worlds.update(t, shot.set, sunLight, hemi, scene);
+
+        // 2. Camera Evaluation (with live citizen tracking for opening street shots!)
+        const streetWalkT = clamp(t - 2.65, 0, 11.5);
+        const liveCitizenX = -1.6 + Math.min(3.1, streetWalkT * 0.42);
+        const trackOffX = shot.trackCitizen ? liveCitizenX : 0;
+
+        _camPos.set(
+          trackOffX + lerp(shot.camStart[0], shot.camEnd[0], u) + Math.sin(t * 1.9) * 0.02,
+          lerp(shot.camStart[1], shot.camEnd[1], u) + Math.cos(t * 1.5) * 0.015,
+          lerp(shot.camStart[2], shot.camEnd[2], u)
+        );
+        _lookAt.set(
+          trackOffX + lerp(shot.lookStart[0], shot.lookEnd[0], u),
+          lerp(shot.lookStart[1], shot.lookEnd[1], u),
+          lerp(shot.lookStart[2], shot.lookEnd[2], u)
+        );
+        camera.fov = shot.fov || 46;
+        camera.position.copy(_camPos);
+        camera.lookAt(_lookAt);
+        camera.updateProjectionMatrix();
+
+        // 3. Stage & Redraw ONLY Visible Characters in Active Set (skip invisible uploads!)
+        hideAllChars();
+        const gY = getGroundY(shot.set, 0, -0.5);
+
+        if (shot.set === 'set_street') {
+          // Citizen walks calmly along sidewalk, DEAD-CENTERED in tracking shots (NEVER surprised!)
+          const cx = liveCitizenX;
+          const shadowFade = 1.0 - clamp((t - 2.75) / 1.15, 0, 1); // Smoothly vanishes 2.75s..3.90s!
+          const isWalking = (streetWalkT * 0.42) < 3.09 && t < 10.6;
+          chars.cidadao.update(cx, gY, -0.55, camera, {
+            action: isWalking ? 'walk' : 'idle',
+            emotion: t > 10.8 ? 'warm' : 'neutral', // NEVER surprised/shocked! Calm & natural!
+            dir: 1,
+            stridePhase: streetWalkT * 5.2,
+            shadowOpacity: shadowFade,
+            shadowScale: 0.4 + 0.6 * shadowFade,
+          }, t);
+
+          // Neighbor 1 sees the shadowless ground sadly, then smiles warmly to give him a great day!
+          chars.vizinho1.update(2.25, gY, -0.75, camera, {
+            action: t >= 10.8 ? 'talk' : 'idle',
+            emotion: t >= 10.6 ? 'happy' : (t >= 4.3 ? 'sad' : 'neutral'),
+            dir: -1,
+            shadowOpacity: 1.0,
+          }, t);
+
+          if (t >= 6.7) {
+            chars.vizinho2.update(-0.6, gY, -1.1, camera, {
+              action: 'idle',
+              emotion: t >= 10.6 ? 'warm' : 'worried',
+              dir: 1,
+              shadowOpacity: 1.0,
+            }, t);
+          }
+        } else if (shot.set === 'set_kitchen') {
+          // Son comes down stairs (14.2..16.8) then stands facing Dad
+          const walkU = clamp((t - 14.2) / 2.4, 0, 1);
+          const sx = lerp(-3.0, -1.1, walkU);
+          chars.filho.update(sx, 0.0, -0.45, camera, {
+            action: walkU < 0.98 ? 'walk' : (t >= 29.2 && t < 31.5 ? 'talk' : 'idle'),
+            emotion: t >= 27.2 ? 'warm' : (t >= 18.8 ? 'worried' : 'neutral'),
+            dir: 1,
+            stridePhase: walkU * 9.0,
+            shadowOpacity: 1.0, // Son HAS shadow here (or unseen in this early scene)
+          }, t);
+
+          // Dad standing in the morning window sunbeam with ZERO shadow behind him!
+          chars.pai.update(0.85, 0.0, -0.80, camera, {
+            action: t >= 33.4 ? 'talk' : 'idle',
+            emotion: t >= 33.4 ? 'happy' : 'warm',
+            dir: -1,
+            shadowOpacity: 0.0, // NO SHADOW AT ALL!
+          }, t);
+
+          // Paçoca crying looking at empty floor behind Dad!
+          chars.pacoca.update(0.10, 0.0, -0.35, camera, {
+            dir: 1,
+            crying: t >= 20.5,
+            shadowOpacity: 0.85,
+          }, t);
+        } else if (shot.set === 'set_road') {
+          // Son happily driving open-window pickup truck, Dad smiling beside him!
+          chars.filho.update(0.65, 0.52, 0.42, camera, {
+            action: 'drive',
+            emotion: 'happy',
+            dir: 1,
+            shadowOpacity: 0.0,
+          }, t);
+          chars.pai.update(-0.08, 0.48, -0.25, camera, {
+            action: 'sit',
+            emotion: 'warm',
+            dir: 1,
+            shadowOpacity: 0.0,
+          }, t);
+        } else if (shot.set === 'set_baitshop') {
+          if (t < 55.4) {
+            // Son crying alone in bathroom in front of mirror
+            chars.filho.update(-1.6, 0.0, -1.0, camera, {
+              action: 'cry',
+              emotion: 'sad',
+              crying: true,
+              redEyes: true,
+              facing: 'front',
+              dir: 1,
+              shadowOpacity: 0.0,
+            }, t);
+          } else {
+            // Comes out and sees Dad with red eyes too
+            chars.filho.update(1.0, 0.0, -0.5, camera, {
+              action: 'idle',
+              emotion: 'sad',
+              redEyes: true,
+              dir: 1,
+              shadowOpacity: 0.0,
+            }, t);
+            chars.pai.update(2.1, 0.0, -0.6, camera, {
+              action: 'idle',
+              emotion: 'warm',
+              redEyes: true,
+              dir: -1,
+              shadowOpacity: 0.0,
+            }, t);
+          }
+        } else if (shot.set === 'set_pier') {
+          const pierY = getGroundY('set_pier', 0, 0);
+          if (t < 52.0) {
+            // Fishing together (39.5..43.6) -> Long warm hugs (43.6..52.0)
+            const hugging = t >= 43.65 && t < 49.20;
+            const fx = hugging ? -0.22 : -0.75;
+            const px = hugging ? 0.22 : 0.75;
+            chars.filho.update(fx, pierY, -1.8, camera, {
+              action: hugging ? 'hug' : 'fish',
+              prop: hugging ? null : 'rod',
+              emotion: t >= 42.3 && t < 46.8 ? 'happy' : (t >= 46.8 ? 'worried' : 'warm'),
+              dir: 1,
+              shadowOpacity: 0.0, // Twist: NEITHER has a shadow!
+            }, t);
+            chars.pai.update(px, pierY, -1.8, camera, {
+              action: hugging ? 'hug' : 'fish',
+              prop: hugging ? null : 'rod',
+              emotion: 'warm',
+              dir: -1,
+              shadowOpacity: 0.0,
+            }, t);
+          } else if (t < 78.2) {
+            // Sunset key exchange (58.3..65.6) + Boy walks by and points at BOTH having no shadow!
+            const holdingKey = t >= 59.85 && t < 62.55;
+            const dadTakesKey = t >= 62.55 && t < 65.65;
+            chars.filho.update(-0.55, pierY, -1.6, camera, {
+              action: holdingKey ? 'holdKey' : 'idle',
+              prop: holdingKey ? 'key' : null,
+              emotion: t >= 71.5 ? 'warm' : 'sad',
+              redEyes: t < 68.0,
+              dir: 1,
+              shadowOpacity: 0.0, // NO SHADOW!
+            }, t);
+            chars.pai.update(0.55, pierY, -1.6, camera, {
+              action: dadTakesKey ? 'holdKey' : 'idle',
+              prop: dadTakesKey ? 'key' : null,
+              emotion: 'warm',
+              redEyes: t < 68.0,
+              dir: -1,
+              shadowOpacity: 0.0, // NO SHADOW!
+            }, t);
+
+            // Boy passes on the pier (65.65..71.55), stops and points: "Ué, cadê a sombra de vocês?"
+            if (t >= 65.65 && t < 72.0) {
+              const bu = clamp((t - 65.65) / 2.2, 0, 1);
+              const bx = lerp(-2.6, -0.85, bu);
+              chars.menino.update(bx, pierY, -0.45, camera, {
+                action: bu < 0.96 ? 'walk' : 'point',
+                emotion: bu < 0.96 ? 'neutral' : 'surprised',
+                dir: 1,
+                stridePhase: bu * 10.0,
+                shadowOpacity: 1.0, // Boy HAS a normal shadow — stark contrast!
+              }, t);
+            }
+          } else if (t < 83.2) {
+            // Sitting together quietly through the night until sunrise!
+            chars.filho.update(-0.48, pierY, -2.0, camera, {
+              action: 'sit',
+              emotion: 'warm',
+              dir: 1,
+              shadowOpacity: 0.0,
+            }, t);
+            chars.pai.update(0.48, pierY, -2.0, camera, {
+              action: 'sit',
+              emotion: 'warm',
+              dir: -1,
+              shadowOpacity: 0.0,
+            }, t);
+          } else {
+            // Walking side-by-side straight into the radiant golden sunrise light!
+            const wu = clamp((t - 83.2) / 3.8, 0, 1);
+            const wz = lerp(-1.8, -6.5, wu);
+            chars.filho.update(-0.45, pierY, wz, camera, {
+              action: 'walk',
+              emotion: 'happy',
+              dir: 1,
+              stridePhase: wu * 14.0,
+              shadowOpacity: 0.0,
+            }, t);
+            chars.pai.update(0.45, pierY, wz, camera, {
+              action: 'walk',
+              emotion: 'happy',
+              dir: -1,
+              stridePhase: wu * 14.0 + 0.5,
+              shadowOpacity: 0.0,
+            }, t);
+          }
+        }
+
+        renderer.render(scene, camera);
+
+        // 4. Final HUD Pass: 1-word dynamic captions positioned right below center (~64% height)
+        hudCtx.setTransform(1, 0, 0, 1, 0, 0);
+        hudCtx.clearRect(0, 0, WIDTH, HEIGHT);
+        renderLevelLockedCaptions(hudCtx, captionCues, t, {
+          fontFamily: '"StoryCaptionBold", system-ui, sans-serif',
+          fontSize: 88,
+          anchorYRatio: 0.64,
+          popDurationSec: 0.065,
+          popStartScale: 0.80,
+        });
+      }
+
+      // Deterministic HyperFrames Master Timeline
+      let currentTime = 0;
+      const tl = {
+        duration: () => DURATION,
+        totalDuration: () => DURATION,
+        paused: () => true,
+        pause: () => tl,
+        play: () => tl,
+        time: (val) => {
+          if (val === undefined) return currentTime;
+          currentTime = clamp(Number(val) || 0, 0, DURATION);
+          renderFrame(currentTime);
+          return tl;
+        },
+        seek: (val) => {
+          currentTime = clamp(Number(val) || 0, 0, DURATION);
+          renderFrame(currentTime);
+          return tl;
+        },
+        progress: (val) => {
+          if (val === undefined) return currentTime / DURATION;
+          currentTime = clamp(Number(val) || 0, 0, 1) * DURATION;
+          renderFrame(currentTime);
+          return tl;
+        },
+      };
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines[''] = tl;
+      window.__timelines['main'] = tl;
+      window.__renderFrame = renderFrame;
+
+      window.addEventListener('hf-seek', (ev) => {
+        const t = typeof ev.detail === 'number' ? ev.detail : (ev.detail?.time ?? 0);
+        tl.seek(t);
+      });
+
+      renderFrame(0);
+    </script>
+  </body>
+</html>
